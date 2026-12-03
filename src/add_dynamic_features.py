@@ -26,7 +26,8 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely import get_coordinates
 
-from config import AMW, CRS_M, FIRST_PROVISIONAL, FIRST_T, PANEL_V2, PANEL_V3, RIVERS, parse_year
+from build_grid_dataset import load_detections
+from config import CRS_M, FIRST_T, PANEL_V2, PANEL_V3, RIVERS
 
 LIMIT_KM = 500
 FAR = 999.0
@@ -103,11 +104,7 @@ def main():
     tf = Transformer.from_crs("EPSG:4326", CRS_M, always_xy=True)
     cxy = np.column_stack(tf.transform(cells.lon.values, cells.lat.values))
 
-    det = gpd.read_parquet(AMW)
-    det["year"] = det.onset.map(parse_year)
-    det = det[(det.status == "confirmed") | (det.year >= FIRST_PROVISIONAL)].to_crs(CRS_M)
-    dpts = det.geometry.representative_point()
-    dxy, dyr = np.column_stack([dpts.x, dpts.y]), det.year.values
+    dxy, dyr, _ = load_detections()
 
     feats = dynamic_features(cells.cell_id.values, cxy, dxy, dyr, sorted(p.year.unique()), bbox)
     # Onset 2018 means "already mined by 2018" (the starting stock), not new in 2018, so features that

@@ -99,16 +99,46 @@ Scores are lower than in the rolling evaluation. Possible reasons: 2026 covers J
 the 2025 features and the 2026 labels are provisional, single-sighting detections, which are noisier than
 confirmed ones. Full table, by country: [results/holdout_2026.csv](results/holdout_2026.csv).
 
+### Does the partial last year matter?
+
+The 2027 forecast uses 2026 detections up to September only, while every training year is complete. To measure
+what a missing last quarter costs, the held-out test was repeated with the 2025 features rebuilt from
+January–September 2025 detections only (11,357 of 13,176):
+
+| 2025 features from | All cells | Never-mined cells |
+| --- | --- | --- |
+| Full year | 0.705 | 0.067 |
+| January–September only | 0.699 | 0.066 |
+
+Losing the last quarter costs about 0.006 PR-AUC, so a forecast made in October is almost as good as one made in
+January. Table: [results/partial_year_check.csv](results/partial_year_check.csv).
+
+### Case study: Madre de Dios, Peru
+
+![Madre de Dios: forecast for 2026 vs what happened](results/case_study_madre_de_dios.png)
+
+The held-out forecast made from 2025 data, next to the new mining detected in 2026 in the Madre de Dios mining
+corridor (1,615 cells). Of the 237 cells the model placed in the basin-wide top 1%, 175 (74%) had new mining in
+2026; those 175 are 88% of the 199 cells with new mining in the area, and all 199 were in the basin-wide top 5%.
+Almost all of this is expansion of active mining: only 6 of the 199 cells had never been mined before.
+Table: [results/case_study_madre_de_dios.csv](results/case_study_madre_de_dios.csv).
+
 ### Forecast for 2027
 
-Trained on feature years 2019–2025 and applied to the 2026 features (detections up to September 2026).
-[results/forecast_2027_top5pct.csv](results/forecast_2027_top5pct.csv) lists the 5% highest-risk cells with
-their rank, country and coordinates. The risk score ranks cells; it is not a calibrated probability.
+Trained on feature years 2019–2025 and applied to the 2026 features (detections up to September 2026). The risk
+score ranks cells; it is not a calibrated probability.
 
-- The top 1% (3,294 cells) are all cells that already have mining: the highest risk is expansion of active sites.
-- Of the top 5% (16,474 cells), 55% have never been mined; 90% of those lie within 10 km of existing mining
-  (median 5.1 km).
-- The top 1% is concentrated in Brazil (1,613 cells), Guyana (667), Suriname (353), Peru (271) and Venezuela (223).
+- **All cells** (map at the top): [results/forecast_2027_top5pct.csv](results/forecast_2027_top5pct.csv) lists
+  the 5% highest-risk cells with rank, country and coordinates. The top 1% (3,294 cells) are all cells that
+  already have mining: the highest risk is expansion of active sites. The top 1% is concentrated in Brazil (1,613
+  cells), Guyana (667), Suriname (353), Peru (271) and Venezuela (223).
+- **Where mining could appear for the first time:** the same model, ranking never-mined cells only.
+  [results/forecast_2027_never_mined_top1pct.csv](results/forecast_2027_never_mined_top1pct.csv) lists the top 1%
+  (3,220 cells; median 3.7 km from existing mining). By country: Brazil 1,776, Guyana 459, Venezuela 337,
+  Peru 184, French Guiana 161, Suriname 144, Bolivia 92, Ecuador 51, Colombia 12. Expect lower accuracy here: on
+  2026, the model scored 0.067 on never-mined cells (0.046 for distance).
+
+![Where gold mining could appear for the first time in 2027](results/forecast_2027_never_mined_map.png)
 
 ## Features
 
@@ -151,7 +181,7 @@ python src/build_grid_dataset.py    # 2. 5 km grid, labels, past-mining features
 python src/add_river_features.py    # 3. distances to rivers
 python src/add_dynamic_features.py  # 4. river-network and mining-dynamics features (~1 min)
 python src/evaluate.py              # 5. ring statistics, rolling and ring evaluation (~10 min)
-python src/forecast.py              # 6. held-out 2026 test, 2027 forecast and map (~3 min)
+python src/forecast.py              # 6. held-out 2026 test, partial-year check, case study, 2027 forecast (~6 min)
 ```
 
 **Pinned data.** The results were produced with files downloaded on 2026-12-01. The Amazon Mining Watch file is
@@ -170,8 +200,8 @@ src/
   add_dynamic_features.py   step 4: river-network and mining-dynamics features
   models.py                 feature lists, simple rules, logistic regression and XGBoost definitions
   evaluate.py               step 5: rolling evaluation
-  forecast.py               step 6: held-out year, forecast and map
-results/                    result tables (CSV), forecast list and map
+  forecast.py               step 6: held-out year, partial-year check, case study, forecast and maps
+results/                    result tables (CSV), forecast lists and maps
 data/                       created by the scripts; not tracked in git
 ```
 
@@ -193,7 +223,7 @@ data/                       created by the scripts; not tracked in git
   t use detections that were only confirmed in t+1, slightly cleaner than what was known at the end of t. The
   held-out test avoids this: its features use the provisional detections available at the time.
 - **Recent labels are provisional.** New mining in 2025 and 2026 comes from single sightings, not yet confirmed,
-  and 2026 covers January–September only.
+  and 2026 covers January–September only (the partial-year check above suggests this costs little).
 - **Intervals may still be optimistic.** Blocks of 50 km reduce, but may not remove, spatial correlation, and there
   are only five test years.
 - **Colombia** has very few detections (53 in all years), which suggests a gap in detector coverage; it is too small

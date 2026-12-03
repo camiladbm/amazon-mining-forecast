@@ -27,13 +27,44 @@ from config import (AMW, CELL_M, CRS_M, DATA_END, FIRST_PROVISIONAL, FIRST_T, GR
                     PANEL_V1, RAW, parse_year)
 
 
-def main():
-    # Detections (each one reduced to a point inside its polygon)
+def load_detections():
+    """Detection points (one point inside each polygon), onset year and onset quarter (0 if only the year is
+    known: detections up to 2024 carry an onset year, provisional ones from 2025 an onset quarter)."""
     det = gpd.read_parquet(AMW)
     det["year"] = det["onset"].map(parse_year)
     det = det[(det.status == "confirmed") | (det.year >= FIRST_PROVISIONAL)].to_crs(CRS_M)
     pts = det.geometry.representative_point()
-    dxy, dyr = np.column_stack([pts.x, pts.y]), det.year.values.astype(int)
+    onset = det.onset.astype(str).str.upper()
+    quarter = np.where(onset.str.startswith("Q"), onset.str[1].map(lambda c: int(c) if c.isdigit() else 0), 0)
+    return np.column_stack([pts.x, pts.y]), det.year.values.astype(int), quarter.astype(int)
+
+
+def cell_counts(cell_ids, cxy, dxy, dyr):
+    """Detections per cell and onset year (each detection goes to the nearest cell center)."""
+    dd, idx = cKDTree(cxy).query(dxy, k=1, distance_upper_bound=CELL_M * 0.75)
+    inside = np.isfinite(dd)
+    return (pd.DataFrame({"cell_id": idx[inside], "year": dyr[inside]})
+            .groupby(["cell_id", "year"]).size().unstack(fill_value=0)
+            .reindex(index=cell_ids, columns=range(2018, DATA_END + 1), fill_value=0))
+
+
+def past_mining_features(base, cxy, dxy, dyr, cnt, t):
+    """Past-mining features for feature year t (uses detections with onset <= t only)."""
+    cum = cnt.cumsum(axis=1)
+    upto, new = dyr <= t, dyr == t
+    tree_all, tree_new = cKDTree(dxy[upto]), cKDTree(dxy[new])
+    df = base.copy()
+    df["year"] = t
+    df["mining_present"] = (cum[t].values > 0).astype(int)
+    df["new_mining_t"] = cnt[t].values
+    df["new_mining_within_10km_t"] = tree_new.query_ball_point(cxy, r=10_000, return_length=True)
+    df["mined_within_10km"] = tree_all.query_ball_point(cxy, r=10_000, return_length=True)
+    df["dist_nearest_mining_km"] = (tree_all.query(cxy, k=1)[0] / 1000).round(2)
+    return df
+
+
+def main():
+    dxy, dyr, _ = load_detections()
 
     # Grid of cell centers inside the Amazon Mining Watch coverage area
     area = gpd.read_file(f"{RAW}/Amazon_ACA.geojson").to_crs(CRS_M).union_all()
@@ -55,26 +86,12 @@ def main():
     cen["lon"], cen["lat"] = ll.geometry.x.round(4), ll.geometry.y.round(4)
     print(f"cells: {len(cen):,}")
 
-    # Count detections per cell and onset year (each detection goes to the nearest cell center)
-    dd, idx = cKDTree(cxy).query(dxy, k=1, distance_upper_bound=CELL_M * 0.75)
-    inside = np.isfinite(dd)
-    cnt = (pd.DataFrame({"cell_id": idx[inside], "year": dyr[inside]})
-           .groupby(["cell_id", "year"]).size().unstack(fill_value=0)
-           .reindex(index=cen.cell_id, columns=range(2018, DATA_END + 1), fill_value=0))
+    cnt = cell_counts(cen.cell_id, cxy, dxy, dyr)
     cum = cnt.cumsum(axis=1)
-
     base = cen[["cell_id", "country", "lon", "lat"]]
     rows = []
     for t in range(FIRST_T, LAST_T + 1):
-        upto, new = dyr <= t, dyr == t
-        tree_all, tree_new = cKDTree(dxy[upto]), cKDTree(dxy[new])
-        df = base.copy()
-        df["year"] = t
-        df["mining_present"] = (cum[t].values > 0).astype(int)
-        df["new_mining_t"] = cnt[t].values
-        df["new_mining_within_10km_t"] = tree_new.query_ball_point(cxy, r=10_000, return_length=True)
-        df["mined_within_10km"] = tree_all.query_ball_point(cxy, r=10_000, return_length=True)
-        df["dist_nearest_mining_km"] = (tree_all.query(cxy, k=1)[0] / 1000).round(2)
+        df = past_mining_features(base, cxy, dxy, dyr, cnt, t)
         if t < DATA_END:
             df["new_mining_next_year"] = cnt[t + 1].values
             df["label"] = (df.new_mining_next_year > 0).astype(int)

@@ -1,0 +1,5 @@
+2025 features from,subset,XGBoost PR-AUC,last year's new mining PR-AUC,2025 detections used
+full year 2025,all cells,0.7052909973667008,0.6487147438067167,13176
+full year 2025,never-mined cells,0.06703358459713286,0.0476234080990873,13176
+January-September 2025 only,all cells,0.6992563825831597,0.6368136215577553,11357
+January-September 2025 only,never-mined cells,0.06644750211187823,0.045802455112257064,11357
