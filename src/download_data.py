@@ -6,6 +6,9 @@ Sources
   Amazon Mining Watch coverage boundary (earthrise-media/mining-detector on GitHub)
   Natural Earth 1:10m country borders v5.1.2 (public domain)
   HydroRIVERS v1.0, South America (hydrosheds.org)
+  RAISG indigenous territories 2018 (via WRI's public ArcGIS mirror; name, category, status, country only)
+  Optional, not downloaded: RAISG natural protected areas. RAISG shares this shapefile only with registered users
+  (free; raisg.org/en/maps). Unzip it into data/raw/raisg_protected_areas/ and src/expected_counts.py uses it.
 
 Total download: roughly 0.5 GB. Files already present are skipped.
 
@@ -16,12 +19,14 @@ and stops if one does not match; run with --accept-new-data to continue with new
 """
 import argparse
 import hashlib
+import json
 import os
 import shutil
+import urllib.parse
 import urllib.request
 import zipfile
 
-from config import AMW, RAW
+from config import AMW, INDIGENOUS, RAW
 
 EXT = f"{RAW}/ext"
 FILES = {
@@ -65,6 +70,31 @@ def fetch(path, url):
     os.replace(tmp, path)  # only keep complete downloads
 
 
+WRI = "https://gis.wri.org/server/rest/services/Amazon_Mining"
+INDIGENOUS_COUNT = 3675   # territories in the version used for results/
+
+
+def download_arcgis(layer, path, fields, page=1000):
+    """All features of an ArcGIS map-server layer as GeoJSON (paged; geometry simplified to ~100 m)."""
+    feats, start = [], 0
+    while True:
+        q = urllib.parse.urlencode({"where": "1=1", "outFields": fields, "outSR": 4326, "f": "geojson",
+                                    "resultRecordCount": page, "resultOffset": start, "orderByFields": "OBJECTID",
+                                    "maxAllowableOffset": 0.001})
+        req = urllib.request.Request(f"{WRI}/{layer}/query?{q}",
+                                     headers={"User-Agent": "Mozilla/5.0 (research data download)"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            got = json.load(r).get("features", [])
+        feats += got
+        if len(got) < page:
+            break
+        start += len(got)
+    with open(path + ".part", "w") as f:
+        json.dump({"type": "FeatureCollection", "features": feats}, f)
+    os.replace(path + ".part", path)
+    return len(feats)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--accept-new-data", action="store_true",
@@ -82,6 +112,13 @@ def main():
         print("WARNING: " + msg)
     else:
         print(f"all files match the versions downloaded on {DOWNLOADED}")
+    if not os.path.exists(INDIGENOUS):
+        print(f"get   {INDIGENOUS}")
+        download_arcgis("Indigenous_territories_RAISG/MapServer/0", INDIGENOUS, "pais,categoria,nombre,status")
+    with open(INDIGENOUS) as f:
+        n = len(json.load(f)["features"])
+    if n != INDIGENOUS_COUNT:
+        print(f"WARNING: {INDIGENOUS} has {n} territories, not {INDIGENOUS_COUNT} as in the version used for results/")
     if not os.path.exists(f"{EXT}/HydroRIVERS_v10_sa_shp"):
         with zipfile.ZipFile(f"{EXT}/hydrorivers_sa.zip") as z:
             z.extractall(EXT)

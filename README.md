@@ -30,7 +30,10 @@ years the model has not seen.
 4. **New ground is hard to predict.** On cells never mined before, the model scores 0.106 against 0.072 for
    distance (and 0.001 for random guessing). That is far better than chance, but most of the highest-ranked
    never-mined cells still get no new mining the following year.
-5. **A simple ring is a strong filter for new ground.** The 10 km ring around existing mining covers 3.9% of
+5. **About 445 cells inside indigenous territories are expected to see new mining in 2027.** Calibrated, the
+   model's scores give expected counts; checked year by year, they were within −15% to +39% of the actual number
+   inside indigenous territories (held-out 2026: 461 expected, 405 detected by September).
+6. **A simple ring is a strong filter for new ground.** The 10 km ring around existing mining covers 3.9% of
    never-mined land but contains 76% of the new mining on never-mined land.
 
 ## Results
@@ -140,6 +143,52 @@ score ranks cells; it is not a calibrated probability.
 
 ![Where gold mining could appear for the first time in 2027](results/forecast_2027_never_mined_map.png)
 
+### How much: expected new mining in 2027, including inside indigenous territories
+
+The model's scores rank cells but are not probabilities. Calibrated on out-of-sample predictions from 2020–2024
+(Platt scaling), they become probabilities, and their sum is an expected number of cells with new mining.
+Overlaid on [RAISG](https://www.raisg.org)'s map of indigenous territories (2018; no data for Suriname), this
+gives an expected count inside those territories.
+
+**The method, checked against what happened** (cells with new mining; each year predicted without its own data):
+
+| New mining in | All cells: expected | All cells: actual | Inside indigenous territories: expected | Inside: actual |
+| --- | --- | --- | --- | --- |
+| 2021 | 3,118 | 3,542 | 444 | 518 |
+| 2022 | 3,380 | 3,621 | 509 | 597 |
+| 2023 | 3,480 | 3,533 | 557 | 542 |
+| 2024 | 3,603 | 2,816 | 567 | 407 |
+| 2025 | 2,848 | 2,868 | 430 | 413 |
+| 2026 (held out; Jan–Sep only) | 2,949 | 3,129 | 461 | 405 |
+
+Errors range from −15% to +39% inside indigenous territories. The worst miss, 2024, is the year Brazil's
+detections fell sharply, a change no model built on past mining could foresee.
+
+**2027:** we expect new mining in about **3,190 cells** across the basin, and about **445 cells inside indigenous
+territories** (realistic range roughly 320–520, from the errors above). Most of it is expected in:
+
+| Territory | Country | Expected cells with new mining, 2027 | Cells already mined by 2026 |
+| --- | --- | --- | --- |
+| Undemarcated indigenous traditional-use area (RAISG, unnamed) | Venezuela | 155 | 380 |
+| Kayapó | Brazil | 44 | 116 |
+| Yanomami | Brazil | 23 | 133 |
+| Ikabaru | Venezuela | 23 | 57 |
+| Munduruku | Brazil | 18 | 90 |
+| Aripuanã | Brazil | 12 | 28 |
+| Sararé | Brazil | 11 | 17 |
+
+By country, inside indigenous territories: Venezuela 191, Brazil 144, Peru 42, Guyana 33, Ecuador 14, French
+Guiana 9, Bolivia 9, Colombia 3. Full tables: [results/expected_counts_2027.csv](results/expected_counts_2027.csv),
+[results/expected_2027_territories.csv](results/expected_2027_territories.csv),
+[results/expected_counts_check.csv](results/expected_counts_check.csv).
+
+These are counts of 5 km cells whose center lies inside a territory, not areas. Rules for mining inside
+indigenous territories differ by country (Brazilian law does not allow it in indigenous lands, for example, while in Peru it
+can be authorized on native community land), so the counts say where mining is expected, not whether it is legal. RAISG's
+map includes territories still awaiting recognition. Protected areas are not included yet: RAISG shares that layer
+only with registered users; once its shapefile is placed in `data/raw/raisg_protected_areas/`,
+`expected_counts.py` adds protected areas and the combined count automatically.
+
 ## Features
 
 All features for year t use only mining detected up to the end of year t. Arrows show the monotone constraint
@@ -182,6 +231,7 @@ python src/add_river_features.py    # 3. distances to rivers
 python src/add_dynamic_features.py  # 4. river-network and mining-dynamics features (~1 min)
 python src/evaluate.py              # 5. ring statistics, rolling and ring evaluation (~10 min)
 python src/forecast.py              # 6. held-out 2026 test, partial-year check, case study, 2027 forecast (~6 min)
+python src/expected_counts.py       # 7. calibrated expected counts, inside indigenous territories (~3 min)
 ```
 
 **Pinned data.** The results were produced with files downloaded on 2026-12-01. The Amazon Mining Watch file is
@@ -201,6 +251,7 @@ src/
   models.py                 feature lists, simple rules, logistic regression and XGBoost definitions
   evaluate.py               step 5: rolling evaluation
   forecast.py               step 6: held-out year, partial-year check, case study, forecast and maps
+  expected_counts.py        step 7: calibrated expected counts, overall and inside indigenous territories
 results/                    result tables (CSV), forecast lists and maps
 data/                       created by the scripts; not tracked in git
 ```
@@ -213,6 +264,7 @@ data/                       created by the scripts; not tracked in git
 | [mining-detector boundaries](https://github.com/earthrise-media/mining-detector) | Study area | See repository |
 | [Natural Earth](https://www.naturalearthdata.com) 1:10m countries v5.1.2 | Country of each cell, map borders | Public domain |
 | [HydroRIVERS](https://hydrosheds.org/page/hydrorivers) v1.0 | Rivers and river network | Free for scientific, educational and commercial use |
+| [RAISG](https://www.raisg.org) indigenous territories 2018 (via [WRI's ArcGIS mirror](https://gis.wri.org/server/rest/services/Amazon_Mining)) | Overlay for expected counts | [RAISG use licence](https://www.raisg.org/en/terms-of-use/); cite "RAISG, Red Amazónica de Información Socioambiental Georreferenciada" |
 
 ## Limitations
 

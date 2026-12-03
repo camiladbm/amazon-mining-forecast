@@ -1,0 +1,22 @@
+country,setting,expected,95% low (chance),95% high (chance)
+all,all cells,3189.6516,3111.015625,3268.2876
+all,never-mined cells,351.75757,315.85302734375,387.6621
+all,inside indigenous territories,444.81467,413.18280029296875,476.44653
+Bolivia,all cells,55.463028,43.70921325683594,67.21684
+Bolivia,inside indigenous territories,8.457218,3.6329431533813477,13.281493
+Brazil,all cells,1613.1494,1555.8353271484375,1670.4635
+Brazil,inside indigenous territories,144.2089,124.81487274169922,163.6029
+Colombia,all cells,8.663155,4.009362697601318,13.316946
+Colombia,inside indigenous territories,3.006782,0.0,6.1264706
+Ecuador,all cells,34.546825,25.292911529541016,43.80074
+Ecuador,inside indigenous territories,13.86232,8.161441802978516,19.563198
+France,all cells,108.52258,92.0298080444336,125.01536
+France,inside indigenous territories,8.8618765,3.9746923446655273,13.749061
+Guyana,all cells,577.5868,546.0206298828125,609.15295
+Guyana,inside indigenous territories,33.10362,24.673419952392578,41.533817
+Peru,all cells,253.98077,235.3423614501953,272.61917
+Peru,inside indigenous territories,41.92174,34.394779205322266,49.448704
+Suriname,all cells,281.82568,260.4729919433594,303.17838
+Suriname,inside indigenous territories,0.028320102,0.0,0.35358286
+Venezuela,all cells,253.19571,229.2015380859375,277.18988
+Venezuela,inside indigenous territories,191.3522,171.17344665527344,211.53096
