@@ -5,79 +5,110 @@ monitoring and enforcement look in the right places first?
 
 Gold mining spreads across nine Amazon countries, bringing deforestation, mercury pollution and conflict on
 indigenous land. This repository divides the area mapped by [Amazon Mining Watch](https://amazonminingwatch.org)
-into a 5 km grid and trains a model that ranks every cell by its risk of new mining in the following year.
+into a 5 km grid, ranks every cell by its risk of new mining in the following year, and tests the ranking on
+years the model has not seen.
 
 - **Area:** 9 countries, 329,480 cells of 5 km × 5 km (about 8.2 million km²)
-- **Period:** feature years 2019–2024, predicting new mining in 2020–2025 (1,976,880 cell-years)
-- **Model:** XGBoost with 19 features built only from public data: past mining, how mining is spreading,
-  and rivers
-- **Test:** each year is predicted by a model trained only on earlier years
+- **Data:** satellite-detected mining from 2018 to September 2026
+- **Model:** XGBoost with 19 features built only from public data: past mining, how mining is spreading, and rivers
+- **Tests:** a rolling evaluation (2020–2024: each year predicted by a model trained only on earlier years) and a
+  held-out year (2026) that was not used for any modelling choice
+
+![Forecast map for 2027](results/forecast_2027_map.png)
 
 ## Main findings
 
-1. **Mining spreads from mining.** 97% of the cells that get new mining lie within 10 km of existing mining.
-   Even in cells never mined before, 76% of new mining is within 10 km (median distance 4.5 km).
-2. **The model beats the common-sense rule in every country.** "Rank cells by distance to the nearest mining"
-   scores PR-AUC 0.62; the model scores **0.75**.
-3. **Near existing mining, it beats "it happened here last year".** Within 10 km of mining, the model reaches
-   PR-AUC 0.77 against 0.72 for last year's new mining, a gain of +0.048 (95% CI +0.045 to +0.052).
-4. **Where no mining has ever been, prediction is hard but far better than chance.** On never-mined cells the
-   model scores 0.106, against 0.072 for distance and 0.001 for random guessing.
-5. **One model for the whole basin works better than one per country.** Models trained on a single country are
-   never clearly better than the basin model, and score lower in most countries (for example Venezuela 0.65
-   against 0.70, Ecuador 0.58 against 0.67, Peru 0.87 against 0.90, XGBoost on all cells).
+1. **Most new mining is existing mining expanding.** 89% of the cells that get new mining already had mining.
+   97% lie within 10 km of existing mining.
+2. **The model beats the best simple rule, but by a modest margin.** The strongest simple rule is "rank cells by
+   last year's new mining" (PR-AUC 0.706). The model reaches **0.747**, a gain of **+0.042** (95% CI +0.037 to
+   +0.046), and the gain holds in every country with enough data. Against plain distance to mining (0.619) the gain
+   is larger, but distance is the weaker baseline.
+3. **The result holds on a year the model never saw.** Ranking cells from their 2025 features and checking against
+   new mining detected in 2026, the model scores 0.705 against 0.649 for last year's new mining and 0.527 for
+   distance. The 1% of cells it ranks highest contain 68% of the new mining.
+4. **New ground is hard to predict.** On cells never mined before, the model scores 0.106 against 0.072 for
+   distance (and 0.001 for random guessing). That is far better than chance, but most of the highest-ranked
+   never-mined cells still get no new mining the following year.
+5. **A simple ring is a strong filter for new ground.** The 10 km ring around existing mining covers 3.9% of
+   never-mined land but contains 76% of the new mining on never-mined land.
 
 ## Results
 
-PR-AUC, averaged over five test years (feature years 2020–2024, so new mining in 2021–2025). PR-AUC measures
-how often the cells ranked highest really get new mining, across all list lengths: 1 is perfect and random
-guessing scores the share of cells that get mined. 95% intervals come from a bootstrap over cells.
+PR-AUC measures how often the cells ranked highest really get new mining, across all list lengths: 1 is perfect,
+and random guessing scores the share of cells that get new mining. In the rolling evaluation it is averaged over
+the five test years (feature years 2020–2024, so new mining in 2021–2025).
 
-### Whole basin
+**Uncertainty.** 95% intervals come from a block bootstrap: 50 km × 50 km blocks of cells are resampled together,
+because neighbouring cells are strongly correlated. With only five test years, the yearly spread is shown as
+well.
 
-| Setting | Random guessing | Simple rule | **XGBoost** |
-| --- | --- | --- | --- |
-| All cells | 0.010 | 0.619 (distance) | **0.747** (0.740–0.756) |
-| Within 10 km of existing mining | 0.169 | 0.722 (last year's new mining) | **0.771** (0.761–0.779) |
-| Never-mined cells | 0.001 | 0.072 (distance) | **0.106** (0.099–0.120) |
+### Whole basin (rolling evaluation, 2020–2024)
 
-### By country
-
-The basin model (trained on all countries together), scored in each country.
-
-| Country | New-mining cells | All cells: distance | All cells: **XGBoost** | Never-mined: distance | Never-mined: **XGBoost** |
+| Setting | Random | Distance | Last year's new mining | **XGBoost** (95% CI) | XGBoost, lowest–highest year |
 | --- | --- | --- | --- | --- | --- |
-| **Whole basin** | 16,380 | 0.62 | **0.75** ✓ | 0.07 | **0.11** ✓ |
-| Brazil | 8,141 | 0.57 | **0.70** ✓ | 0.08 | **0.11** ✓ |
-| Guyana | 2,902 | 0.67 | **0.77** ✓ | 0.10 | **0.13** ✓ |
-| Suriname | 1,693 | 0.78 | **0.87** ✓ | 0.12 | **0.16** |
-| Venezuela | 1,330 | 0.57 | **0.70** ✓ | 0.06 | **0.09** ✓ |
-| Peru | 1,208 | 0.82 | **0.90** ✓ | 0.17 | **0.21** |
-| French Guiana | 580 | 0.44 | **0.61** ✓ | 0.07 | **0.09** |
-| Ecuador | 265 | 0.64 | **0.67** | 0.20 | **0.21** |
-| Bolivia | 245 | 0.49 | **0.62** ✓ | 0.02 | **0.03** ✓ |
-| Colombia | 15 | 0.56 | **0.67** | too few (6) | — |
+| All cells | 0.010 | 0.619 | 0.706 | **0.747** (0.726–0.772) | 0.673–0.791 |
+| Within 10 km of existing mining¹ | 0.169 | 0.634 | 0.722 | **0.771** (0.751–0.789) | 0.705–0.818 |
+| Never-mined cells | 0.001 | 0.072 | 0.062 | **0.106** (0.094–0.122) | 0.070–0.122 |
 
-✓ = XGBoost beats distance in at least 95% of bootstrap draws.
+¹ Models trained only on cells within 10 km of mining. Gain over last year's new mining: +0.048 (+0.044 to +0.052).
 
-### Within 10 km of existing mining
+"Last year's new mining" ranks cells by new mining in the cell in year t, then new mining within 10 km, then
+distance. It is the strongest simple rule on all cells; on never-mined cells (which by definition had no mining
+last year) distance is stronger.
 
-Models trained only on cells within 10 km of mining, against last year's new mining (the strongest simple rule).
+### By country (rolling evaluation)
 
-| Country | Distance | Last year's new mining | **XGBoost** | Gain (95% CI) |
+The basin model (trained on all countries together), scored in each country. Each part is compared with the
+stronger simple rule for that setting.
+
+| Country | New-mining cells | All cells: last year's new mining | All cells: **XGBoost** | Never-mined: distance | Never-mined: **XGBoost** |
+| --- | --- | --- | --- | --- | --- |
+| **Whole basin** | 16,380 | 0.71 | **0.75** ✓ | 0.07 | **0.11** ✓ |
+| Brazil | 8,141 | 0.67 | **0.70** ✓ | 0.08 | **0.11** ✓ |
+| Guyana | 2,902 | 0.73 | **0.77** ✓ | 0.10 | **0.13** ✓ |
+| Suriname | 1,693 | 0.85 | **0.87** ✓ | 0.12 | **0.16** ✓ |
+| Venezuela | 1,330 | 0.63 | **0.70** ✓ | 0.06 | **0.09** ✓ |
+| Peru | 1,208 | 0.87 | **0.90** ✓ | 0.17 | **0.21** |
+| French Guiana | 580 | 0.58 | **0.61** ✓ | 0.07 | **0.09** |
+| Ecuador | 265 | 0.61 | **0.67** ✓ | 0.20 | **0.21** |
+| Bolivia | 245 | 0.57 | **0.62** ✓ | 0.02 | **0.03** |
+| Colombia | 15 | 0.62 | **0.67** | too few (6) | — |
+
+✓ = XGBoost beats the simple rule in at least 95% of block-bootstrap draws. In the data, French Guiana appears
+as "France".
+
+### Held-out year: forecasting 2026
+
+Trained on feature years 2019–2024, then applied once to the 2025 features and scored against new mining
+detected in 2026 (3,129 cells). 2026 was not used for any modelling choice. Like a real forecast made at the end
+of 2025, the 2025 features use Amazon Mining Watch's provisional (not yet confirmed) 2025 detections.
+
+| Setting | Random | Distance | Last year's new mining | **XGBoost** (95% CI) |
 | --- | --- | --- | --- | --- |
-| **Whole basin** | 0.634 | 0.722 | **0.771** | +0.048 (+0.045 to +0.052) |
-| Brazil | 0.591 | 0.687 | **0.731** | +0.044 (+0.038 to +0.050) |
-| Guyana | 0.671 | 0.730 | **0.777** | +0.047 (+0.036 to +0.055) |
-| Venezuela | 0.587 | 0.651 | **0.734** | +0.083 (+0.070 to +0.093) |
-| Suriname | 0.786 | 0.852 | **0.875** | +0.023 (+0.017 to +0.031) |
-| Peru | 0.824 | 0.879 | **0.907** | +0.028 (+0.021 to +0.035) |
-| French Guiana | 0.438 | 0.583 | **0.622** | +0.038 (+0.018 to +0.062) |
-| Ecuador | 0.685 | 0.652 | **0.732** | +0.080 (+0.057 to +0.115) |
-| Bolivia | 0.555 | 0.650 | **0.721** | +0.071 (+0.043 to +0.104) |
+| All cells | 0.009 | 0.527 | 0.649 | **0.705** (0.668–0.741) |
+| Never-mined cells | 0.001 | 0.046 | 0.048 | **0.067** (0.051–0.091) |
 
-Full tables, including logistic regression and models trained on one country only, are in
-[results/](results/). In the data, French Guiana appears as "France".
+XGBoost beats both rules in every bootstrap draw, basin-wide, on all cells and on never-mined cells. By country
+(all cells), it beats last year's new mining significantly in Brazil, Guyana, Suriname, Venezuela, Peru and
+French Guiana; in Bolivia and Ecuador (51 and 35 new-mining cells) the difference is not significant. For a team
+that can only check a few places: the 1% of cells ranked highest (3,295 cells) contain 68% of the new mining in
+2026, against 64% for last year's new mining and 57% for distance.
+
+Scores are lower than in the rolling evaluation. Possible reasons: 2026 covers January–September only, and both
+the 2025 features and the 2026 labels are provisional, single-sighting detections, which are noisier than
+confirmed ones. Full table, by country: [results/holdout_2026.csv](results/holdout_2026.csv).
+
+### Forecast for 2027
+
+Trained on feature years 2019–2025 and applied to the 2026 features (detections up to September 2026).
+[results/forecast_2027_top5pct.csv](results/forecast_2027_top5pct.csv) lists the 5% highest-risk cells with
+their rank, country and coordinates. The risk score ranks cells; it is not a calibrated probability.
+
+- The top 1% (3,294 cells) are all cells that already have mining: the highest risk is expansion of active sites.
+- Of the top 5% (16,474 cells), 55% have never been mined; 90% of those lie within 10 km of existing mining
+  (median 5.1 km).
+- The top 1% is concentrated in Brazil (1,613 cells), Guyana (667), Suriname (353), Peru (271) and Venezuela (223).
 
 ## Features
 
@@ -95,45 +126,52 @@ in XGBoost (↑ = higher value means more risk, ↓ = lower value means more ris
 ## Method
 
 - **Unit:** a 5 km × 5 km cell in year t. **Label:** 1 if new mining is first detected in the cell in year t+1.
-- **Grid:** cell centers inside the Amazon Mining Watch coverage area (South America Albers Equal Area);
-  each cell gets the country its center falls in (Natural Earth borders).
-- **Evaluation:** rolling origin. For each t = 2020–2024, train on all years before t and test on t.
-  PR-AUC is computed per test year and averaged. New mining is rare (about 1% of cell-years), so PR-AUC is
-  the main metric.
-- **Uncertainty:** bootstrap over cells (all years of a cell kept together), 100 draws.
-- **Models:** XGBoost (300 trees, depth 3, monotone constraints, class weighting) and, for comparison,
-  logistic regression on log-transformed, standardized features.
-- **Baselines:** distance to the nearest mining; and, near existing mining, last year's new mining in the
-  cell and within 10 km, then distance.
+- **Grid:** cell centers inside the Amazon Mining Watch coverage area (South America Albers Equal Area); each cell
+  gets the country its center falls in (Natural Earth borders).
+- **Rolling evaluation:** for each t = 2020–2024, train on all years before t and test on t. PR-AUC is computed per
+  test year and averaged. New mining is rare (about 1% of cell-years), so PR-AUC is the main metric.
+- **Held-out year:** features 2025 → new mining in 2026, scored once.
+- **Uncertainty:** block bootstrap (50 km blocks, all years of a cell together), 100 draws (200 for the held-out
+  year); lowest and highest test year.
+- **Models:** XGBoost (300 trees, depth 3, monotone constraints, class weighting) and, for comparison, logistic
+  regression on log-transformed, standardized features. Models trained on one country only are also in
+  [results/rolling_results.csv](results/rolling_results.csv); they are never clearly better than the basin model.
 
 ## How to reproduce
 
-Requires Python 3.11+ (results verified with Python 3.13) and about 1 GB of disk space. Run every command from
-the repository root. `requirements.txt` pins exact versions; XGBoost results can shift in the third decimal
-with other versions.
+Requires Python 3.11+ (results verified with Python 3.13) and about 1 GB of disk space. Run every command from the
+repository root. `requirements.txt` pins exact versions; XGBoost results can shift in the third decimal with other
+versions.
 
 ```bash
 pip install -r requirements.txt
 
-python src/download_data.py         # 1. public data into data/raw/ (~0.5 GB)
+python src/download_data.py         # 1. public data into data/raw/ (~0.5 GB), checked against pinned checksums
 python src/build_grid_dataset.py    # 2. 5 km grid, labels, past-mining features (~1 min)
 python src/add_river_features.py    # 3. distances to rivers
 python src/add_dynamic_features.py  # 4. river-network and mining-dynamics features (~1 min)
 python src/evaluate.py              # 5. ring statistics, rolling and ring evaluation (~10 min)
+python src/forecast.py              # 6. held-out 2026 test, 2027 forecast and map (~3 min)
 ```
+
+**Pinned data.** The results were produced with files downloaded on 2026-12-01. The Amazon Mining Watch file is
+served from a live URL and changes as detections are added and confirmed, so `download_data.py` checks each file's
+SHA-256 checksum and stops if it differs. Run it with `--accept-new-data` to continue with newer data; the results
+will then differ.
 
 ## Repository structure
 
 ```
 src/
   config.py                 grid, years and file paths
-  download_data.py          step 1: data downloads
+  download_data.py          step 1: data downloads and checksum check
   build_grid_dataset.py     step 2: grid, labels, past-mining features
   add_river_features.py     step 3: distances to rivers
   add_dynamic_features.py   step 4: river-network and mining-dynamics features
-  models.py                 feature lists, logistic regression and XGBoost definitions
-  evaluate.py               step 5: evaluation
-results/                    result tables (CSV)
+  models.py                 feature lists, simple rules, logistic regression and XGBoost definitions
+  evaluate.py               step 5: rolling evaluation
+  forecast.py               step 6: held-out year, forecast and map
+results/                    result tables (CSV), forecast list and map
 data/                       created by the scripts; not tracked in git
 ```
 
@@ -143,20 +181,25 @@ data/                       created by the scripts; not tracked in git
 | --- | --- | --- |
 | [Amazon Mining Watch](https://source.coop/earthgenome/amazon-mining-watch) (Earth Genome, Pulitzer Center) | Mining detections (labels and features) | CC-BY-4.0 |
 | [mining-detector boundaries](https://github.com/earthrise-media/mining-detector) | Study area | See repository |
-| [Natural Earth](https://www.naturalearthdata.com) 1:10m countries v5.1.2 | Country of each cell | Public domain |
+| [Natural Earth](https://www.naturalearthdata.com) 1:10m countries v5.1.2 | Country of each cell, map borders | Public domain |
 | [HydroRIVERS](https://hydrosheds.org/page/hydrorivers) v1.0 | Rivers and river network | Free for scientific, educational and commercial use |
 
 ## Limitations
 
-- **Labels come from a satellite model.** They include legal mining and some false positives, and miss mining
-  the detector cannot see. The model predicts where mining will be *detected*.
-- **2025 labels are provisional** (not yet confirmed by Amazon Mining Watch).
-- **Colombia** has very few detections (53 in all years), which suggests a gap in detector coverage; it is too
-  small to evaluate.
-- **Brazil's detections drop sharply in 2024** (4,595 against 8,000–11,000 in earlier years). This may be
-  real, for example after enforcement on Yanomami lands from 2023, or may come from a change in the detector.
-- **Skill on never-mined cells is low in absolute terms.** A PR-AUC around 0.1 means most of the highest-ranked
-  never-mined cells still get no new mining the following year.
+- **Labels come from a satellite model.** They include legal mining and some false positives, and miss mining the
+  detector cannot see. The model predicts where mining will be *detected*.
+- **Confirmation uses the following year.** Amazon Mining Watch confirms a detection when it is seen again the next
+  year, and the file keeps only confirmed detections up to 2024. So in the rolling evaluation, the features for year
+  t use detections that were only confirmed in t+1, slightly cleaner than what was known at the end of t. The
+  held-out test avoids this: its features use the provisional detections available at the time.
+- **Recent labels are provisional.** New mining in 2025 and 2026 comes from single sightings, not yet confirmed,
+  and 2026 covers January–September only.
+- **Intervals may still be optimistic.** Blocks of 50 km reduce, but may not remove, spatial correlation, and there
+  are only five test years.
+- **Colombia** has very few detections (53 in all years), which suggests a gap in detector coverage; it is too small
+  to evaluate.
+- **Brazil's detections drop sharply in 2024** (4,595 against 8,000–11,000 in earlier years). This may be real, for
+  example after enforcement on Yanomami lands from 2023, or may come from a change in the detector.
 - **Hyperparameters were set by hand**, not tuned.
 
 This work grew out of an earlier Peru-only study:

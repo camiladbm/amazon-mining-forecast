@@ -31,6 +31,20 @@ def add_interactions(p):
     return p
 
 
+def last_year_score(df):
+    """Simple rule: rank cells by new mining in the cell in year t, then new mining within 10 km, then distance."""
+    return df.new_mining_t + df.new_mining_within_10km_t * 1e-3 - df.dist_nearest_mining_km * 1e-6
+
+
+def add_blocks(p, block_km):
+    """Square blocks of block_km x block_km (by projected cell center), used to resample neighbours together."""
+    from pyproj import Transformer
+    x, y = Transformer.from_crs("EPSG:4326", "ESRI:102033", always_xy=True).transform(p.lon.values, p.lat.values)
+    b = block_km * 1000
+    p["block_id"] = (x // b).astype(int) * 100_000 + (y // b).astype(int)
+    return p
+
+
 def prep(df, cols):
     """Inputs for logistic regression: signed log of distances and counts."""
     X = df[cols].astype(float).copy()

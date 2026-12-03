@@ -8,7 +8,14 @@ Sources
   HydroRIVERS v1.0, South America (hydrosheds.org)
 
 Total download: roughly 0.5 GB. Files already present are skipped.
+
+Pinned data: the results in results/ were produced with the files downloaded on 2026-12-01, identified by the
+SHA-256 checksums below. The Amazon Mining Watch file is served from a live URL and is updated as new detections
+come in (and as provisional ones are confirmed), so a later download may differ. The script checks every file
+and stops if one does not match; run with --accept-new-data to continue with newer data (results will differ).
 """
+import argparse
+import hashlib
 import os
 import shutil
 import urllib.request
@@ -29,6 +36,23 @@ FILES = {
 }
 
 
+DOWNLOADED = "2026-12-01"
+SHA256 = {
+    f"{RAW}/amazon_basin_detections.geojson": "0202476b76b0766947ece1920d3db27ce64cfd01f60b5568bd58c2b594c5f69b",
+    f"{RAW}/Amazon_ACA.geojson": "899358d6675167ac41b31d87e7f383217a074e8847d57a0d440e2f7e8cf72597",
+    f"{RAW}/ne_10m_admin_0_countries.geojson": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+    f"{EXT}/hydrorivers_sa.zip": "38bfdcdfcc0698b1b37c1700434bcd65e792244d704153f055969f356d5cc7d5",
+}
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def fetch(path, url):
     if os.path.exists(path) and os.path.getsize(path) > 0:
         print(f"skip  {path}")
@@ -42,9 +66,22 @@ def fetch(path, url):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--accept-new-data", action="store_true",
+                    help="continue even if a file differs from the version used for the published results")
+    a = ap.parse_args()
     os.makedirs(EXT, exist_ok=True)
     for path, url in FILES.items():
         fetch(path, url)
+    changed = [p for p, h in SHA256.items() if sha256(p) != h]
+    if changed:
+        msg = (f"These files differ from the versions downloaded on {DOWNLOADED} and used for results/:\n  "
+               + "\n  ".join(changed))
+        if not a.accept_new_data:
+            raise SystemExit(msg + "\nRerun with --accept-new-data to use them anyway (results will differ).")
+        print("WARNING: " + msg)
+    else:
+        print(f"all files match the versions downloaded on {DOWNLOADED}")
     if not os.path.exists(f"{EXT}/HydroRIVERS_v10_sa_shp"):
         with zipfile.ZipFile(f"{EXT}/hydrorivers_sa.zip") as z:
             z.extractall(EXT)

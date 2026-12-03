@@ -26,7 +26,7 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely import get_coordinates
 
-from config import AMW, CRS_M, FIRST_T, PANEL_V2, PANEL_V3, PROVISIONAL_YEAR, RIVERS, parse_year
+from config import AMW, CRS_M, FIRST_PROVISIONAL, FIRST_T, PANEL_V2, PANEL_V3, RIVERS, parse_year
 
 LIMIT_KM = 500
 FAR = 999.0
@@ -105,7 +105,7 @@ def main():
 
     det = gpd.read_parquet(AMW)
     det["year"] = det.onset.map(parse_year)
-    det = det[(det.status == "confirmed") | (det.year == PROVISIONAL_YEAR)].to_crs(CRS_M)
+    det = det[(det.status == "confirmed") | (det.year >= FIRST_PROVISIONAL)].to_crs(CRS_M)
     dpts = det.geometry.representative_point()
     dxy, dyr = np.column_stack([dpts.x, dpts.y]), det.year.values
 

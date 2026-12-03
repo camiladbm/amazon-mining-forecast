@@ -5,10 +5,16 @@ CELL_M = 5000                  # grid cell size: 5 km x 5 km
 # (github.com/camiladbm/peru-mining-forecast), so Peruvian cells are identical in both.
 GRID_X0, GRID_Y0 = -2170315.996347379, 1335387.635344041
 
-FIRST_T, LAST_T = 2019, 2024   # feature years t in the panel (label = new mining in t + 1)
-PROVISIONAL_YEAR = 2025        # Amazon Mining Watch detections first seen in 2025 are not yet confirmed
-TEST_YEARS = range(2020, 2025) # rolling evaluation: test on t, train on all years < t
-RING_KM = 10                   # "near existing mining" ring
+# Amazon Mining Watch confirms a detection when it is seen again the following year. Detections first seen
+# from FIRST_PROVISIONAL on are not confirmed yet; the last year (DATA_END) only covers January-September.
+FIRST_PROVISIONAL, DATA_END = 2025, 2026
+FIRST_T, LAST_T = 2019, DATA_END  # feature years t in the panel (label = new mining in t + 1; none for DATA_END)
+TEST_YEARS = range(2020, 2025)    # rolling evaluation: test on t, train on all years < t
+                                  # (labels are confirmed up to t = 2023, provisional for t = 2024)
+HOLDOUT_T = 2025                  # held-out test: features 2025 -> new mining in 2026 (never used above)
+FORECAST_T = DATA_END             # forecast: features 2026 -> risk of new mining in 2027
+RING_KM = 10                      # "near existing mining" ring
+BLOCK_KM = 50                     # bootstrap blocks: neighbouring cells are resampled together
 
 RAW = "data/raw"
 AMW = f"{RAW}/amw.parquet"

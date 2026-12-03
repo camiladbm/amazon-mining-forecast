@@ -7,12 +7,16 @@ All parts use feature years t = 2020..2024 (new mining in t+1 = 2021..2025).
    the median distance, and the share of never-mined cell-years the ring covers.
 2. Rolling evaluation: train on years < t, test on t. Models are trained on the whole basin ("pooled") and,
    for comparison, on each country alone ("country-only"). PR-AUC (mean over test years) for all cells and
-   never-mined cells, by country, against the distance baseline.
-3. Inside the 10 km ring: ring-trained models against distance and persistence (last year's new mining),
-   with the paired gain over persistence.
+   never-mined cells, by country, against two simple rules: distance to the nearest mining, and last year's
+   new mining (in the cell, then within 10 km, then distance).
+3. Inside the 10 km ring: ring-trained models against the same two rules, with the paired gain over last
+   year's new mining.
 
-Uncertainty: bootstrap over cells (all years of a cell together). Each draw re-weights cells by how often
-they are drawn instead of copying rows, which gives the same estimate faster.
+Uncertainty
+  - Block bootstrap: 50 km x 50 km blocks of cells are resampled together (all years of each cell), because
+    neighbouring cells are strongly correlated. Each draw re-weights blocks by how often they are drawn instead
+    of copying rows, which gives the same estimate faster.
+  - Spread across test years: the lowest and highest yearly PR-AUC (only five test years).
 
 Outputs: results/ring_stats.csv, results/rolling_results.csv, results/ring_results.csv
 """
@@ -24,9 +28,14 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 import models as M
-from config import PANEL_V3, RING_KM, TEST_YEARS
+from config import BLOCK_KM, PANEL_V3, RING_KM, TEST_YEARS
 
 MIN_POS = 10  # report intervals only when a subset has at least this many positives
+
+
+def year_aps(d, m):
+    """PR-AUC of each test year (years with at least one positive)."""
+    return [average_precision_score(g.label, g[m]) for _, g in d.groupby("year") if g.label.sum() > 0]
 
 
 def mean_ap(d, m, w=None):
@@ -41,8 +50,8 @@ def mean_ap(d, m, w=None):
 
 
 def boot_weights(d, n_boot, rng):
-    """Yield per-row weights for a cell-level bootstrap."""
-    codes, uniq = pd.factorize(d.cell_id)
+    """Yield per-row weights for a block bootstrap (blocks of neighbouring cells, all years together)."""
+    codes, uniq = pd.factorize(d.block_id)
     for _ in range(n_boot):
         draws = rng.multinomial(len(uniq), np.full(len(uniq), 1 / len(uniq)))
         yield draws[codes].astype(float)
@@ -76,6 +85,7 @@ def rolling(P, countries, n_boot, rng):
     for t in TEST_YEARS:
         tr, te = P[P.year < t], P[P.year == t].copy()
         te["Baseline: distance"] = -te.dist_nearest_mining_km
+        te["Baseline: last year's new mining"] = M.last_year_score(te)
         te = fit_predict(tr, te, "pooled")
         local = []
         for c in countries:  # same models trained on one country only
@@ -103,13 +113,20 @@ def rolling(P, countries, n_boot, rng):
                 for w in boot_weights(s, n_boot, rng):
                     for m in ms:
                         boot[m].append(mean_ap(s, m, w))
-            base = np.array(boot["Baseline: distance"])
+            dist = np.array(boot["Baseline: distance"])
+            last = np.array(boot["Baseline: last year's new mining"])
             for m in ms:
-                b = np.array(boot[m])
+                b, ok, ya = np.array(boot[m]), len(boot[m]) > 0, year_aps(s, m)
                 rows.append({"country": country, "subset": subset, "model": m, "PR-AUC": pt[m],
-                             "PR-AUC 95% low": np.percentile(b, 2.5) if len(b) else np.nan,
-                             "PR-AUC 95% high": np.percentile(b, 97.5) if len(b) else np.nan,
-                             "P(PR-AUC > distance)": (b > base).mean() if len(b) else np.nan,
+                             "PR-AUC 95% low": np.percentile(b, 2.5) if ok else np.nan,
+                             "PR-AUC 95% high": np.percentile(b, 97.5) if ok else np.nan,
+                             "lowest year": min(ya), "highest year": max(ya),
+                             "gain vs distance": pt[m] - pt["Baseline: distance"],
+                             "P(beats distance)": (b > dist).mean() if ok else np.nan,
+                             "gain vs last year": pt[m] - pt["Baseline: last year's new mining"],
+                             "gain vs last year 95% low": np.percentile(b - last, 2.5) if ok else np.nan,
+                             "gain vs last year 95% high": np.percentile(b - last, 97.5) if ok else np.nan,
+                             "P(beats last year)": (b > last).mean() if ok else np.nan,
                              "cell-years": len(s), "positives": npos})
         print(f"rolling scored: {country}", flush=True)
     return pd.DataFrame(rows)
@@ -121,15 +138,14 @@ def ring(P, countries, n_boot, rng):
         in_ring = P.dist_nearest_mining_km <= RING_KM
         tr, te = P[(P.year < t) & in_ring], P[(P.year == t) & in_ring].copy()
         te["Distance"] = -te.dist_nearest_mining_km
-        te["Persistence + distance"] = (te.new_mining_t + te.new_mining_within_10km_t * 1e-3
-                                        - te.dist_nearest_mining_km * 1e-6)
+        te["Last year's new mining"] = M.last_year_score(te)
         te["Logistic (ring-trained)"] = (M.logit().fit(M.prep(tr, M.FEATS), tr.label)
                                          .predict_proba(M.prep(te, M.FEATS))[:, 1])
         te["XGBoost (ring-trained)"] = (M.mono_xgb(M.FEATS, tr.label).fit(tr[M.FEATS], tr.label)
                                         .predict_proba(te[M.FEATS])[:, 1])
         parts.append(te)
     d = pd.concat(parts).reset_index(drop=True)
-    models = ["Distance", "Persistence + distance", "Logistic (ring-trained)", "XGBoost (ring-trained)"]
+    models = ["Distance", "Last year's new mining", "Logistic (ring-trained)", "XGBoost (ring-trained)"]
     rows = []
     for country in ["all"] + countries:
         s = (d if country == "all" else d[d.country == country]).reset_index(drop=True)
@@ -140,19 +156,21 @@ def ring(P, countries, n_boot, rng):
             for w in boot_weights(s, n_boot, rng):
                 for m in models:
                     boot[m].append(mean_ap(s, m, w))
-        pers = np.array(boot["Persistence + distance"])
+        pers = np.array(boot["Last year's new mining"])
         for m in models:
             b = np.array(boot[m])
             ok = len(b) > 0
             ys = [g for _, g in s.groupby("year") if 0 < g.label.sum() < len(g)]
+            ya = year_aps(s, m)
             rows.append({"country": country, "model": m, "PR-AUC": pt[m],
                          "PR-AUC 95% low": np.percentile(b, 2.5) if ok else np.nan,
                          "PR-AUC 95% high": np.percentile(b, 97.5) if ok else np.nan,
+                         "lowest year": min(ya), "highest year": max(ya),
                          "ROC-AUC": np.mean([roc_auc_score(g.label, g[m]) for g in ys]) if ys else np.nan,
-                         "gain vs persistence": pt[m] - pt["Persistence + distance"],
-                         "gain 95% low": np.percentile(b - pers, 2.5) if ok else np.nan,
-                         "gain 95% high": np.percentile(b - pers, 97.5) if ok else np.nan,
-                         "P(beats persistence)": (b > pers).mean() if ok else np.nan,
+                         "gain vs last year": pt[m] - pt["Last year's new mining"],
+                         "gain vs last year 95% low": np.percentile(b - pers, 2.5) if ok else np.nan,
+                         "gain vs last year 95% high": np.percentile(b - pers, 97.5) if ok else np.nan,
+                         "P(beats last year)": (b > pers).mean() if ok else np.nan,
                          "cell-years": len(s), "positives": npos, "base rate": s.label.mean()})
     return pd.DataFrame(rows)
 
@@ -164,7 +182,9 @@ def main():
     a = ap.parse_args()
     parts = a.parts.split(",")
 
-    P = M.add_interactions(pd.read_parquet(PANEL_V3))
+    P = pd.read_parquet(PANEL_V3)
+    P = P[P.year <= max(TEST_YEARS)].astype({"label": int})   # later years are for forecast.py only
+    P = M.add_blocks(M.add_interactions(P), BLOCK_KM).reset_index(drop=True)
     countries = [c for c in sorted(P.loc[P.label == 1, "country"].unique()) if c != "none"]
     os.makedirs("results", exist_ok=True)
     rng = np.random.default_rng(0)

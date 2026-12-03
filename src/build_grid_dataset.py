@@ -1,9 +1,11 @@
 """
 Step 2. Build the 5 km grid-cell x year panel.   python src/build_grid_dataset.py
 
-One row = one 5 km x 5 km cell inside the Amazon Mining Watch coverage area in feature year t (2019-2024).
+One row = one 5 km x 5 km cell inside the Amazon Mining Watch coverage area in feature year t.
 Features use detections with onset <= t; the label says whether new mining was first detected in the cell
 in year t+1. Each cell carries its country (cell center in Natural Earth borders).
+
+Feature years 2019-2026; the label is missing for 2026 (no 2027 data yet).
 
 Past-mining features
   mining_present            any detection in the cell up to t
@@ -21,15 +23,15 @@ import pandas as pd
 import shapely
 from scipy.spatial import cKDTree
 
-from config import (AMW, CELL_M, CRS_M, FIRST_T, GRID_X0, GRID_Y0, LAST_T, PANEL_V1, PROVISIONAL_YEAR, RAW,
-                    parse_year)
+from config import (AMW, CELL_M, CRS_M, DATA_END, FIRST_PROVISIONAL, FIRST_T, GRID_X0, GRID_Y0, LAST_T,
+                    PANEL_V1, RAW, parse_year)
 
 
 def main():
     # Detections (each one reduced to a point inside its polygon)
     det = gpd.read_parquet(AMW)
     det["year"] = det["onset"].map(parse_year)
-    det = det[(det.status == "confirmed") | (det.year == PROVISIONAL_YEAR)].to_crs(CRS_M)
+    det = det[(det.status == "confirmed") | (det.year >= FIRST_PROVISIONAL)].to_crs(CRS_M)
     pts = det.geometry.representative_point()
     dxy, dyr = np.column_stack([pts.x, pts.y]), det.year.values.astype(int)
 
@@ -58,7 +60,7 @@ def main():
     inside = np.isfinite(dd)
     cnt = (pd.DataFrame({"cell_id": idx[inside], "year": dyr[inside]})
            .groupby(["cell_id", "year"]).size().unstack(fill_value=0)
-           .reindex(index=cen.cell_id, columns=range(2018, PROVISIONAL_YEAR + 1), fill_value=0))
+           .reindex(index=cen.cell_id, columns=range(2018, DATA_END + 1), fill_value=0))
     cum = cnt.cumsum(axis=1)
 
     base = cen[["cell_id", "country", "lon", "lat"]]
@@ -73,10 +75,13 @@ def main():
         df["new_mining_within_10km_t"] = tree_new.query_ball_point(cxy, r=10_000, return_length=True)
         df["mined_within_10km"] = tree_all.query_ball_point(cxy, r=10_000, return_length=True)
         df["dist_nearest_mining_km"] = (tree_all.query(cxy, k=1)[0] / 1000).round(2)
-        df["new_mining_next_year"] = cnt[t + 1].values
-        df["label"] = (df.new_mining_next_year > 0).astype(int)
+        if t < DATA_END:
+            df["new_mining_next_year"] = cnt[t + 1].values
+            df["label"] = (df.new_mining_next_year > 0).astype(int)
+        else:  # forecast year: outcome not known yet
+            df["new_mining_next_year"], df["label"] = np.nan, np.nan
         df["frontier"] = (cum[t].values == 0).astype(int)  # cell never mined up to t
-        df["label_is_provisional"] = int(t + 1 == PROVISIONAL_YEAR)
+        df["label_is_provisional"] = int(t + 1 >= FIRST_PROVISIONAL)
         rows.append(df)
 
     panel = pd.concat(rows, ignore_index=True)
