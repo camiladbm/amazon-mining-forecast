@@ -1,0 +1,9 @@
+# Data is downloaded and built by the scripts in src/
+data/
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+# macOS
+.DS_Store
