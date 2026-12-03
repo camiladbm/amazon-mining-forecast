@@ -225,17 +225,18 @@ them in a nested evaluation: for each test year, the setting is chosen on the tw
 2026 is scored once with a setting chosen on 2023–2024
 ([src/tune.py](src/tune.py), [results/tuning_summary.txt](results/tuning_summary.txt)).
 
-| Test year | Hand-set: all cells | Tuned: all cells | Hand-set: never-mined | Tuned: never-mined |
+| Feature year (new mining in) | Hand-set: all cells | Tuned: all cells | Hand-set: never-mined | Tuned: never-mined |
 | --- | --- | --- | --- | --- |
-| 2021 | 0.784 | 0.794 | 0.122 | 0.130 |
-| 2022 | 0.759 | 0.763 | 0.115 | 0.121 |
-| 2023 | 0.729 | 0.730 | 0.113 | 0.122 |
-| 2024 | 0.673 | 0.676 | 0.070 | 0.071 |
-| 2026 (held out) | 0.705 | 0.709 | 0.068 | 0.071 |
+| 2021 (2022) | 0.784 | 0.794 | 0.122 | 0.130 |
+| 2022 (2023) | 0.759 | 0.763 | 0.115 | 0.121 |
+| 2023 (2024) | 0.729 | 0.730 | 0.113 | 0.122 |
+| 2024 (2025) | 0.673 | 0.676 | 0.070 | 0.071 |
+| 2025 (2026, held out) | 0.705 | 0.709 | 0.068 | 0.071 |
 
-Tuning adds +0.005 on all cells (2021–2024 mean) and +0.004 on 2026. The rule fixed before the search was to
-switch only for a gain of at least +0.005; the gain was +0.0046, so the hand-set settings stay. Settings matter
-little here: the hand-set ones rank 14th of 31, within 0.006 of the best.
+Tuning adds +0.0046 on all cells (mean over feature years 2021–2024) and +0.0035 on 2026. The rule fixed before
+the search was to switch only for a gain of at least +0.005; +0.0046 falls short, so the hand-set settings stay.
+The choice of settings does matter: across the 31 settings, mean validation PR-AUC ranged from 0.688 to 0.753, so
+a poor choice would cost about 0.06. The hand-set settings rank 14th of 31, within 0.006 of the best.
 
 ### How much of this is optimistic?
 

@@ -76,7 +76,7 @@ def main():
     for t in list(TEST_YEARS)[1:]:
         pick = choose([y for y in (t - 2, t - 1) if y in val.columns])
         d = V[(V.year == t) & (V.config.isin([0, pick]))].set_index("config")
-        nested.append({"test year": t, "chosen config": pick,
+        nested.append({"feature year": t, "new mining in": str(t + 1), "chosen config": pick,
                        "hand-set all": d.loc[0, "PR-AUC all"], "tuned all": d.loc[pick, "PR-AUC all"],
                        "hand-set never-mined": d.loc[0, "PR-AUC never-mined"],
                        "tuned never-mined": d.loc[pick, "PR-AUC never-mined"]})
@@ -84,18 +84,19 @@ def main():
 
     pick = choose([HOLDOUT_T - 2, HOLDOUT_T - 1])
     hold_t, hold_h = score(P, C[pick], HOLDOUT_T), score(P, C[0], HOLDOUT_T)
-    N = pd.concat([N, pd.DataFrame([{"test year": f"{HOLDOUT_T} (held out)", "chosen config": pick,
+    N = pd.concat([N, pd.DataFrame([{"feature year": HOLDOUT_T, "new mining in": f"{HOLDOUT_T + 1} (held out)",
+                                     "chosen config": pick,
                                      "hand-set all": hold_h[0], "tuned all": hold_t[0],
                                      "hand-set never-mined": hold_h[1], "tuned never-mined": hold_t[1]}])])
     N.to_csv("results/tuning_nested.csv", index=False)
 
-    rolling = N[N["test year"].apply(lambda x: isinstance(x, (int, np.integer)))]
+    rolling = N[N["feature year"] < HOLDOUT_T]
     gain = (rolling["tuned all"] - rolling["hand-set all"]).mean()
     gain_nm = (rolling["tuned never-mined"] - rolling["hand-set never-mined"]).mean()
     adopt = gain >= MIN_GAIN
     best_all = choose(list(TEST_YEARS)[-2:])
     lines = [N.round(4).to_string(index=False), "",
-             f"nested gain 2021-2024 (mean): all cells {gain:+.4f}, never-mined {gain_nm:+.4f}",
+             f"nested gain, feature years 2021-2024 (mean): all cells {gain:+.4f}, never-mined {gain_nm:+.4f}",
              f"held-out 2026: tuned {hold_t[0]:.4f} vs hand-set {hold_h[0]:.4f} (all); "
              f"{hold_t[1]:.4f} vs {hold_h[1]:.4f} (never-mined)",
              f"decision (gain >= {MIN_GAIN}): {'ADOPT' if adopt else 'KEEP hand-set settings'}",
