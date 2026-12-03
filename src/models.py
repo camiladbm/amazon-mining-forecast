@@ -59,9 +59,18 @@ def logit():
                          LogisticRegression(max_iter=4000, C=0.5, class_weight="balanced"))
 
 
-def mono_xgb(cols, y, depth=3):
+# Hand-set XGBoost settings (see tune.py for the search)
+XGB_PARAMS = {"n_estimators": 300, "max_depth": 3, "learning_rate": 0.05, "subsample": 0.8,
+              "colsample_bytree": 0.8, "min_child_weight": 10, "reg_lambda": 5, "pos_weight": "balanced"}
+
+
+def mono_xgb(cols, y, depth=None, params=None):
+    """Monotone-constrained XGBoost. params overrides XGB_PARAMS; pos_weight: "balanced" (negatives / positives),
+    "sqrt" (its square root) or "none"."""
+    p = {**XGB_PARAMS, **(params or {})}
+    if depth is not None:
+        p["max_depth"] = depth
+    balance = (y == 0).sum() / max(y.sum(), 1)
+    spw = {"balanced": balance, "sqrt": np.sqrt(balance), "none": 1.0}[p.pop("pos_weight")]
     cons = tuple(-1 if c in NEG else (1 if c in POS else 0) for c in cols)
-    return xgb.XGBClassifier(n_estimators=300, max_depth=depth, learning_rate=0.05, subsample=0.8,
-                             colsample_bytree=0.8, min_child_weight=10, reg_lambda=5,
-                             scale_pos_weight=(y == 0).sum() / max(y.sum(), 1),
-                             monotone_constraints=cons, random_state=0, n_jobs=4)
+    return xgb.XGBClassifier(**p, scale_pos_weight=spw, monotone_constraints=cons, random_state=0, n_jobs=4)

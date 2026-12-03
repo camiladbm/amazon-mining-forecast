@@ -218,6 +218,40 @@ whether being a territory changes the risk. Protected areas are not included yet
 with registered users; once its shapefile is placed in `data/raw/raisg_protected_areas/`, `expected_counts.py`
 adds protected areas and the combined count automatically.
 
+### Tuning the settings
+
+The XGBoost settings were set by hand. To check whether that costs accuracy, 30 random settings were compared with
+them in a nested evaluation: for each test year, the setting is chosen on the two years before it only, and
+2026 is scored once with a setting chosen on 2023–2024
+([src/tune.py](src/tune.py), [results/tuning_summary.txt](results/tuning_summary.txt)).
+
+| Test year | Hand-set: all cells | Tuned: all cells | Hand-set: never-mined | Tuned: never-mined |
+| --- | --- | --- | --- | --- |
+| 2021 | 0.784 | 0.794 | 0.122 | 0.130 |
+| 2022 | 0.759 | 0.763 | 0.115 | 0.121 |
+| 2023 | 0.729 | 0.730 | 0.113 | 0.122 |
+| 2024 | 0.673 | 0.676 | 0.070 | 0.071 |
+| 2026 (held out) | 0.705 | 0.709 | 0.068 | 0.071 |
+
+Tuning adds +0.005 on all cells (2021–2024 mean) and +0.004 on 2026. The rule fixed before the search was to
+switch only for a gain of at least +0.005; the gain was +0.0046, so the hand-set settings stay. Settings matter
+little here: the hand-set ones rank 14th of 31, within 0.006 of the best.
+
+### How much of this is optimistic?
+
+The 2020–2024 results were used to choose the features (forest loss, terrain, concessions and longer mining history
+were tested and dropped) and the settings, so the model's 2020–2024 scores may be slightly flattering. The simple
+rules involve no choices, and 2026 was not used for any. The drop from 2020–2024 to 2026 suggests the effect is
+small: both simple rules lost more than the model did.
+
+| | 2020–2024 | 2026 | Change |
+| --- | --- | --- | --- |
+| Distance | 0.619 | 0.527 | −0.092 |
+| Last year's new mining | 0.706 | 0.649 | −0.057 |
+| XGBoost | 0.747 | 0.705 | −0.042 |
+
+2026 is the cleanest test; it is one year, so this is evidence, not proof.
+
 ## Features
 
 All features for year t use only mining detected up to the end of year t. Arrows show the monotone constraint
@@ -261,6 +295,7 @@ python src/add_dynamic_features.py  # 4. river-network and mining-dynamics featu
 python src/evaluate.py              # 5. ring statistics, rolling and ring evaluation (~10 min)
 python src/forecast.py              # 6. held-out 2026 test, partial-year check, case study, 2027 forecast (~6 min)
 python src/expected_counts.py       # 7. calibrated expected counts, inside indigenous territories (~3 min)
+python src/tune.py                  # 8. optional: settings search with nested evaluation (~30 min)
 ```
 
 **Pinned data.** The results were produced with files downloaded on 2026-12-01. The Amazon Mining Watch file is
@@ -281,6 +316,7 @@ src/
   evaluate.py               step 5: rolling evaluation
   forecast.py               step 6: held-out year, partial-year check, case study, forecast and maps
   expected_counts.py        step 7: calibrated expected counts, overall and inside indigenous territories
+  tune.py                   step 8: settings search with nested evaluation
 results/                    result tables (CSV), forecast lists and maps
 data/                       created by the scripts; not tracked in git
 ```
@@ -311,7 +347,8 @@ data/                       created by the scripts; not tracked in git
   to evaluate.
 - **Brazil's detections drop sharply in 2024** (4,595 against 8,000–11,000 in earlier years). This may be real, for
   example after enforcement on Yanomami lands from 2023, or may come from a change in the detector.
-- **Hyperparameters were set by hand**, not tuned.
+- **Choices were made on the 2020–2024 results** (features and settings), so those scores may be slightly
+  optimistic; see "How much of this is optimistic?" above. 2026 is the cleaner test.
 
 This work grew out of an earlier Peru-only study:
 [camiladbm/peru-mining-forecast](https://github.com/camiladbm/peru-mining-forecast).

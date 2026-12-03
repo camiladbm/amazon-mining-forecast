@@ -1,0 +1,12 @@
+      test year  chosen config  hand-set all  tuned all  hand-set never-mined  tuned never-mined
+           2021             27        0.7843     0.7943                0.1221             0.1297
+           2022             27        0.7589     0.7627                0.1153             0.1214
+           2023             25        0.7288     0.7298                0.1130             0.1221
+           2024             25        0.6727     0.6762                0.0704             0.0712
+2025 (held out)             27        0.7054     0.7089                0.0675             0.0709
+
+nested gain 2021-2024 (mean): all cells +0.0046, never-mined +0.0059
+held-out 2026: tuned 0.7089 vs hand-set 0.7054 (all); 0.0709 vs 0.0675 (never-mined)
+decision (gain >= 0.005): KEEP hand-set settings
+setting chosen on 2023-2024 (config 27): {"max_depth": 8, "learning_rate": 0.02, "n_estimators": 300, "min_child_weight": 10, "subsample": 0.8, "colsample_bytree": 0.8, "reg_lambda": 1, "pos_weight": "none"}
+spread of mean validation PR-AUC across settings: 0.6879 to 0.7532 (hand-set 0.7472)
