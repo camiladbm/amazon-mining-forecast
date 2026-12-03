@@ -12,8 +12,13 @@ number of cells with new mining, which can be checked against what happened:
    mining detected in 2026 (January-September only, so a full-year expectation should come out higher).
 3. 2027: calibrate on 2020-2024 (complete label years) and sum the probabilities of the 2026 forecast.
 
+4. Partial-year correction: the 2026 features use detections up to September only, while the calibration years are
+   complete, so fewer recent detections can pull the 2027 count down. The same situation is rebuilt for 2025
+   (features from January-September 2025 vs the full year, same model and calibration); the ratio of the two
+   expected counts, per setting, corrects the 2027 count.
+
 Each count is given for all cells, never-mined cells, and cells whose center lies inside an indigenous territory
-(RAISG 2018; no data for Suriname) or, if the optional RAISG protected-areas shapefile is present in
+(RAISG 2018; no data for Suriname), split by the territory's legal status (RECOGNISED below) or, if the optional RAISG protected-areas shapefile is present in
 data/raw/raisg_protected_areas/, a protected area. Mining rules inside these areas differ by country (not allowed in
 Brazil's indigenous lands, for example, but possible on Peru's native community land), so the counts
 describe where mining is expected, not whether it is legal.
@@ -29,8 +34,20 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
+import build_grid_dataset as B
+import forecast as F
 import models as M
 from config import FORECAST_T, HOLDOUT_T, INDIGENOUS, PANEL_V3, PROTECTED_DIR, TEST_YEARS
+
+# RAISG status values that mean the territory is officially recognised (titled, registered, approved, created,
+# decreed, demarcated). Everything else with a status is a claim or still in process (requested, identified,
+# declared but not approved, under self-demarcation, without recognition or demarcation). Guyana's territories
+# carry no status in RAISG 2018.
+RECOGNISED = {"Titulada", "Registrada no CRI e/ou SPU", "Homologada", "Reservada", "Creado", "Reconocida",
+              "Decretada", "Demarcada", "reconhecido oficialmente"}
+GROUPS = {"recognised": "inside recognised indigenous territories",
+          "not yet recognised": "inside indigenous territories not yet recognised",
+          "status not recorded": "inside indigenous territories, status not recorded"}
 
 
 def out_of_sample_scores(P):
@@ -67,6 +84,10 @@ def add_areas(cells):
                                          "categoria": "territory_category", "status": "territory_status"}),
                         on="cell_id", how="left")
     cells["in_indigenous"] = cells.territory.notna()
+    status = cells.territory_status.fillna("").str.strip()
+    cells["territory_group"] = np.where(~cells.in_indigenous, None,
+                                        np.where(status.isin(RECOGNISED), "recognised",
+                                                 np.where(status == "", "status not recorded", "not yet recognised")))
     shp = glob.glob(f"{PROTECTED_DIR}/**/*.shp", recursive=True)
     cells["in_protected"] = False
     if shp:
@@ -84,6 +105,8 @@ def add_areas(cells):
 def subsets(d):
     out = {"all cells": d, "never-mined cells": d[d.frontier == 1],
            "inside indigenous territories": d[d.in_indigenous]}
+    for g, name in GROUPS.items():
+        out[name] = d[d.territory_group == g]
     if d.in_protected.any():
         out["inside protected areas"] = d[d.in_protected]
         out["inside indigenous territories or protected areas"] = d[d.in_either]
@@ -99,6 +122,23 @@ def summarize(d, p):
                      "95% high (chance)": s.p.sum() + 1.96 * sd,
                      "actual": s.label.sum() if s.label.notna().all() else np.nan})
     return rows
+
+
+def partial_year_ratios(P, cal):
+    """Expected 2026 count from full-year vs January-September 2025 features; ratio full / partial per setting."""
+    cells = P[P.year == HOLDOUT_T].sort_values("cell_id").reset_index(drop=True)
+    tr = P[P.year < HOLDOUT_T].astype({"label": int})
+    model = M.mono_xgb(M.FEATS, tr.label).fit(tr[M.FEATS], tr.label)
+    keep_cols = ["cell_id", "label", "frontier", "in_indigenous", "territory_group", "in_protected", "in_either"]
+    dxy, dyr, quarter = B.load_detections()
+    out = {}
+    for name, keep in [("full", np.ones(len(dyr), bool)), ("partial", ~((dyr == HOLDOUT_T) & (quarter == 4)))]:
+        f = F.year_features(cells, dxy[keep], dyr[keep], HOLDOUT_T).merge(cells[keep_cols], on="cell_id")
+        p = cal.predict_proba(logit(model.predict_proba(f[M.FEATS])[:, 1]))[:, 1]
+        out[name] = {r["setting"]: r["expected"] for r in summarize(f, p)}
+    r = pd.DataFrame(out)
+    r["ratio full / partial"] = r.full / r.partial
+    return r.rename_axis("setting").reset_index()
 
 
 def main():
@@ -124,6 +164,8 @@ def main():
     checks.to_csv("results/expected_counts_check.csv", index=False)
 
     cal = calibrator(rolling)   # 3. 2027 (2020-2024: complete label years; 2026 covers Jan-Sep only)
+    ratios = partial_year_ratios(P, cal)   # 4. partial-year correction
+    ratios.to_csv("results/partial_year_count_check.csv", index=False)
     f = S[S.year == FORECAST_T].copy()
     f["p"] = cal.predict_proba(logit(f.score.values))[:, 1]
     rows = [{"country": "all", **r} for r in summarize(f, f.p)]
@@ -131,9 +173,13 @@ def main():
         if c != "none":
             rows += [{"country": c, **r} for r in summarize(g, g.p) if r["setting"] != "never-mined cells"]
     exp = pd.DataFrame(rows).drop(columns="actual")
+    exp = exp.merge(ratios[["setting", "ratio full / partial"]], on="setting", how="left")
+    for c in ["expected", "95% low (chance)", "95% high (chance)"]:
+        exp[c + ", corrected"] = exp[c] * exp["ratio full / partial"].fillna(1)
     exp.to_csv("results/expected_counts_2027.csv", index=False)
 
-    t = (f[f.in_indigenous].groupby(["territory", "territory_country", "territory_category", "territory_status"])
+    t = (f[f.in_indigenous].groupby(["territory", "territory_country", "territory_category", "territory_status",
+                                      "territory_group"])
          .agg(cells=("cell_id", "size"), cells_with_mining_by_2026=("mining_present", "sum"),
               expected_new_mining_cells_2027=("p", "sum"))
          .reset_index().sort_values("expected_new_mining_cells_2027", ascending=False))
@@ -141,8 +187,9 @@ def main():
 
     pd.set_option("display.width", 220, "display.max_columns", 20)
     print(checks.round(1).to_string(index=False))
+    print(ratios.round(3).to_string(index=False))
     print(exp[exp.country == "all"].round(1).to_string(index=False))
-    print(exp[(exp.country != "all") & (exp.setting == "inside indigenous territories")].round(1).to_string(index=False))
+    print(exp[(exp.country != "all") & exp.setting.str.startswith("inside")].round(1).to_string(index=False))
     print(t.head(15).round(1).to_string(index=False))
 
 

@@ -30,9 +30,10 @@ years the model has not seen.
 4. **New ground is hard to predict.** On cells never mined before, the model scores 0.106 against 0.072 for
    distance (and 0.001 for random guessing). That is far better than chance, but most of the highest-ranked
    never-mined cells still get no new mining the following year.
-5. **About 445 cells inside indigenous territories are expected to see new mining in 2027.** Calibrated, the
-   model's scores give expected counts; checked year by year, they were within −15% to +39% of the actual number
-   inside indigenous territories (held-out 2026: 461 expected, 405 detected by September).
+5. **About 470 cells inside indigenous territories are expected to see new mining in 2027, about 240 of them in
+   officially recognised territories.** Calibrated, the model's scores give expected counts; checked year by year,
+   they were within −15% to +39% of the actual number inside indigenous territories (held-out 2026: 461 expected,
+   405 detected by September).
 6. **A simple ring is a strong filter for new ground.** The 10 km ring around existing mining covers 3.9% of
    never-mined land but contains 76% of the new mining on never-mined land.
 
@@ -148,46 +149,74 @@ score ranks cells; it is not a calibrated probability.
 The model's scores rank cells but are not probabilities. Calibrated on out-of-sample predictions from 2020–2024
 (Platt scaling), they become probabilities, and their sum is an expected number of cells with new mining.
 Overlaid on [RAISG](https://www.raisg.org)'s map of indigenous territories (2018; no data for Suriname), this
-gives an expected count inside those territories.
+gives an expected count inside those territories, split by legal status:
+
+- **Recognised:** titled, registered, approved, created, decreed or demarcated.
+- **Not yet recognised:** requested, identified, declared but not approved, under self-demarcation, or without
+  recognition or demarcation.
+- **Status not recorded:** Guyana's territories carry no status in RAISG 2018.
 
 **The method, checked against what happened** (cells with new mining; each year predicted without its own data):
 
-| New mining in | All cells: expected | All cells: actual | Inside indigenous territories: expected | Inside: actual |
-| --- | --- | --- | --- | --- |
-| 2021 | 3,118 | 3,542 | 444 | 518 |
-| 2022 | 3,380 | 3,621 | 509 | 597 |
-| 2023 | 3,480 | 3,533 | 557 | 542 |
-| 2024 | 3,603 | 2,816 | 567 | 407 |
-| 2025 | 2,848 | 2,868 | 430 | 413 |
-| 2026 (held out; Jan–Sep only) | 2,949 | 3,129 | 461 | 405 |
-
-Errors range from −15% to +39% inside indigenous territories. The worst miss, 2024, is the year Brazil's
-detections fell sharply, a change no model built on past mining could foresee.
-
-**2027:** we expect new mining in about **3,190 cells** across the basin, and about **445 cells inside indigenous
-territories** (realistic range roughly 320–520, from the errors above). Most of it is expected in:
-
-| Territory | Country | Expected cells with new mining, 2027 | Cells already mined by 2026 |
+| New mining in | All cells: expected / actual | Recognised territories: expected / actual | Not yet recognised: expected / actual |
 | --- | --- | --- | --- |
-| Undemarcated indigenous traditional-use area (RAISG, unnamed) | Venezuela | 155 | 380 |
-| Kayapó | Brazil | 44 | 116 |
-| Yanomami | Brazil | 23 | 133 |
-| Ikabaru | Venezuela | 23 | 57 |
-| Munduruku | Brazil | 18 | 90 |
-| Aripuanã | Brazil | 12 | 28 |
-| Sararé | Brazil | 11 | 17 |
+| 2021 | 3,118 / 3,542 | 253 / 324 | 161 / 162 |
+| 2022 | 3,380 / 3,621 | 307 / 359 | 173 / 213 |
+| 2023 | 3,480 / 3,533 | 325 / 290 | 204 / 216 |
+| 2024 | 3,603 / 2,816 | 308 / 196 | 224 / 175 |
+| 2025 | 2,848 / 2,868 | 226 / 208 | 174 / 182 |
+| 2026 (held out; Jan–Sep only) | 2,949 / 3,129 | 248 / 199 | 186 / 174 |
 
-By country, inside indigenous territories: Venezuela 191, Brazil 144, Peru 42, Guyana 33, Ecuador 14, French
-Guiana 9, Bolivia 9, Colombia 3. Full tables: [results/expected_counts_2027.csv](results/expected_counts_2027.csv),
+The worst miss, 2024, is the year Brazil's detections fell sharply, a change no model built on past mining could
+foresee. Over all indigenous territories the errors range from −15% to +39%.
+
+**Correcting for the partial year.** The 2027 forecast uses 2026 detections up to September, while calibration
+uses complete years, so the count comes out too low. Rebuilding the same situation for 2025 (inputs from
+January–September 2025 vs the full year, same model and calibration) shows by how much: the full-year expected
+count is 5.4% higher for all cells, 5.2% inside indigenous territories (3–6% by status)
+([results/partial_year_count_check.csv](results/partial_year_count_check.csv)). The 2027 counts below are scaled
+up by these ratios. This assumes October–December 2026 adds about as much as October–December 2025 did (14% of
+that year's detections).
+
+**2027, corrected for the partial year:**
+
+| Where | Expected cells with new mining | Realistic range¹ |
+| --- | --- | --- |
+| Whole basin | 3,360 | 2,630–3,820 |
+| Inside indigenous territories | 468 | 340–550 |
+| — recognised territories | 243 | 155–310 |
+| — not yet recognised | 191 | 150–240 |
+| — status not recorded (Guyana) | 34 | 26–44 |
+
+¹ The corrected count divided by one plus the largest and smallest past errors for that group.
+
+The not-yet-recognised count is dominated by one area: 155 of its 191 cells fall in a single undemarcated
+"indigenous traditional-use area" in southern Venezuela (6,271 cells, without a name in RAISG). In recognised
+territories, most expected new mining is in Brazil (147 cells), Peru (43) and Venezuela (24). The recognised
+territories with the most:
+
+| Territory | Country | Status (RAISG) | Expected cells with new mining, 2027¹ | Cells already mined by 2026 |
+| --- | --- | --- | --- | --- |
+| Kayapó | Brazil | Registered | 44 | 116 |
+| Yanomami | Brazil | Registered | 23 | 133 |
+| Ikabaru | Venezuela | Demarcated | 23 | 57 |
+| Munduruku | Brazil | Registered | 18 | 90 |
+| Aripuanã | Brazil | Registered | 12 | 28 |
+| Sararé | Brazil | Registered | 11 | 17 |
+
+¹ Before the partial-year correction (about +5%).
+
+Full tables: [results/expected_counts_2027.csv](results/expected_counts_2027.csv) (by country, raw and corrected),
 [results/expected_2027_territories.csv](results/expected_2027_territories.csv),
 [results/expected_counts_check.csv](results/expected_counts_check.csv).
 
 These are counts of 5 km cells whose center lies inside a territory, not areas. Rules for mining inside
-indigenous territories differ by country (Brazilian law does not allow it in indigenous lands, for example, while in Peru it
-can be authorized on native community land), so the counts say where mining is expected, not whether it is legal. RAISG's
-map includes territories still awaiting recognition. Protected areas are not included yet: RAISG shares that layer
-only with registered users; once its shapefile is placed in `data/raw/raisg_protected_areas/`,
-`expected_counts.py` adds protected areas and the combined count automatically.
+indigenous territories differ by country (Brazilian law does not allow it in indigenous lands, for example, while in
+Peru it can be authorized on native community land), so the counts say where mining is expected, not whether it is
+legal. The model never sees territory boundaries: the overlay counts where its forecast falls, and does not test
+whether being a territory changes the risk. Protected areas are not included yet: RAISG shares that layer only
+with registered users; once its shapefile is placed in `data/raw/raisg_protected_areas/`, `expected_counts.py`
+adds protected areas and the combined count automatically.
 
 ## Features
 
